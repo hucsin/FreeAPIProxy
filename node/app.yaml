@@ -1,0 +1,6 @@
+kind: wasmer.io/App.v0
+name: service   # 建议与你的 package.json name 保持一致
+owner: hucsin
+package: .
+cli_args:
+  - server.js
