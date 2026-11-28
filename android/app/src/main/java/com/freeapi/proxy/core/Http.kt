@@ -87,7 +87,7 @@ object ProxyRules {
         "x-forwarded-for", "x-forwarded-proto", "x-forwarded-host", "x-real-ip",
         "true-client-ip", "forwarded", "via", "proxy-authorization",
         "x-proxy-token", "x-forward-target", "x-upstream-auth", "x-upstream-user-agent",
-        "x-proxy-mode",
+        "x-proxy-mode", "x-proxy-transport",
     )
 
     /**

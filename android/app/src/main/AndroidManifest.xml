@@ -59,11 +59,16 @@
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.FreeAPIProxy">
 
+        <!-- 允许加载 vendor 的 fastrpc 客户端库（Hexagon NPU 探针用）。
+             required=false：没有该库的设备照常安装。 -->
+        <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|keyboardHidden">
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

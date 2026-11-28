@@ -331,12 +331,15 @@ class ProxyEngine(
         try {
             stats.requestOk()
             val forceFetch = ProxyRules.shouldForceFetch(target.host, mode)
+            val forceTransport = head.header("x-proxy-transport")
+            val outViaZt = com.freeapi.proxy.zerotier.ZeroTierRuntime
+                .shouldRouteViaZeroTier(target.host, forceTransport)
             var via = "fetch"
             if (forceFetch) {
                 keepAlive = FetchForwarder.forward(cfg, head, target, body, responder, cors, stats)
                 stats.fetchHit()
             } else {
-                via = "socket"
+                via = if (outViaZt) "socket(zt)" else "socket"
                 try {
                     keepAlive = RawForwarder.forward(cfg, head, target, body, responder, cors, stats)
                     stats.socketHit()
@@ -349,10 +352,13 @@ class ProxyEngine(
                     via = "socket→fetch"
                 }
             }
+            val ztTag = buildString {
+                if (conn.source == InboundConn.Source.ZEROTIER) append(" · zt-in")
+                if (outViaZt) append(" · zt-out")
+            }
             log.traffic(
                 "${head.method} ${target.host}${target.path} → ${responder.status} " +
-                    "· ${System.currentTimeMillis() - startedAt}ms · $via" +
-                    if (conn.source == InboundConn.Source.ZEROTIER) " · zt" else ""
+                    "· ${System.currentTimeMillis() - startedAt}ms · $via$ztTag"
             )
         } catch (t: Throwable) {
             val why = t.message ?: t.javaClass.simpleName

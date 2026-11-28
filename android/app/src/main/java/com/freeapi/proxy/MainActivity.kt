@@ -34,12 +34,15 @@ import com.freeapi.proxy.service.VendorSettings
 import com.freeapi.proxy.ui.CableFragment
 import com.freeapi.proxy.ui.CableHost
 import com.freeapi.proxy.ui.DashboardFragment
+import com.freeapi.proxy.ui.GutsyFragment
 import com.freeapi.proxy.ui.LogFragment
 import com.freeapi.proxy.ui.PermissionHost
 import com.freeapi.proxy.ui.SettingsFragment
+import com.freeapi.proxy.ui.SettingsHost
 import com.freeapi.proxy.ui.Tile
 import com.freeapi.proxy.ui.ZeroTierFragment
 import com.freeapi.proxy.zerotier.ZeroTierRuntime
+import com.freeapi.proxy.gutsy.GutsyServiceRuntime
 
 /**
  * 单 Activity + 多 Tab 容器。
@@ -52,7 +55,7 @@ import com.freeapi.proxy.zerotier.ZeroTierRuntime
  * Fragment 用 add + show/hide 管理：全部一次性 add，切换只改可见性，因此来回切页
  * 不会重建视图、不会丢失滚动位置。
  */
-class MainActivity : AppCompatActivity(), PermissionHost, CableHost {
+class MainActivity : AppCompatActivity(), PermissionHost, CableHost, SettingsHost {
 
     private lateinit var b: ActivityMainBinding
     private val handler = Handler(Looper.getMainLooper())
@@ -60,19 +63,21 @@ class MainActivity : AppCompatActivity(), PermissionHost, CableHost {
     private data class Tab(val title: String, val icon: Int, val factory: () -> Fragment)
 
     /**
-     * 五个页签，ZeroTier 放**正中间**（第 3 个）。
+     * 四个页签，设置放最后。
      *
-     * 排布逻辑：两边各是"入口"和"结果" —— 左边是「仪表盘 / 设置」（把代理跑起来并配好），
-     * 右边是「充电线 / 日志」（辅助与排查），ZeroTier 作为最常用的对外入口居中。
-     * 「配置」与「权限」已合并为「设置」。
+     * 排布：仪表盘（运行状态）→ ZeroTier（虚拟网入口）→ 决策（模型服务）→ 设置（配置+功能菜单）。
+     * 日志和充电线作为功能入口放在设置页内，点击后跳转子页面。
      */
     private val tabs = listOf(
         Tab("仪表盘", R.drawable.ic_tab_dashboard) { DashboardFragment() },
-        Tab("设置", R.drawable.ic_tab_config) { SettingsFragment() },
         Tab("ZeroTier", R.drawable.ic_tab_zerotier) { ZeroTierFragment() },
-        Tab("充电线", R.drawable.ic_tab_cable) { CableFragment() },
-        Tab("日志", R.drawable.ic_tab_log) { LogFragment() },
+        Tab("决策", R.drawable.ic_tab_gutsy) { GutsyFragment() },
+        Tab("设置", R.drawable.ic_tab_config) { SettingsFragment() },
     )
+
+    /** 设置页的子页面（日志、充电线），通过 show/hide 切换，独立于 tabs 列表。 */
+    private var settingsSubFragment: Fragment? = null
+    private val settingsSubStack = ArrayList<String>()  // 子页面返回栈
 
     private val fragments = ArrayList<Fragment>()
     private val icons = ArrayList<ImageView>()
@@ -89,10 +94,14 @@ class MainActivity : AppCompatActivity(), PermissionHost, CableHost {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 尽早装：这样连 setContentView 阶段崩了也能留下现场
+        CrashCatcher.install(this)
+
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
 
         ProxyRuntime.loadConfig(this)
+        reportLastCrash()
         // 载入已持久化的 ZeroTier 网络列表/开关，让 ZeroTier 页首帧就有正确数据
         // （原生库加载失败的结论也会在这里被一次性确定）
         ZeroTierRuntime.prepare(this)
@@ -117,6 +126,17 @@ class MainActivity : AppCompatActivity(), PermissionHost, CableHost {
         handler.removeCallbacks(ticker)
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // 设置子页面时按返回键先回到设置主页面
+        if (isInSettingsSubPage()) {
+            popSettingsSubPage()
+            return
+        }
+        @Suppress("DEPRECATION")
+        super.onBackPressed()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(KEY_TAB, current)
@@ -135,7 +155,21 @@ class MainActivity : AppCompatActivity(), PermissionHost, CableHost {
      */
     private fun restoreRunningIntent() {
         restoreProxyIfDesired()
+        restoreGutsyIfDesired()
         restoreCableIfDesired()
+    }
+
+    /**
+     * 把上次会话的崩溃摘要喂进「日志」页。
+     *
+     * 只取「时间/线程/异常 + 第一帧」——完整栈太长约不上，定位到类和方法就够。
+     */
+    private fun reportLastCrash() {
+        val text = CrashCatcher.takeLast(this) ?: return
+        val lines = text.lines()
+        val head = lines.take(3).filter { it.isNotBlank() }.joinToString(" · ")
+        val frame = lines.drop(3).firstOrNull { it.trimStart().startsWith("at ") }?.trim()
+        ProxyRuntime.log.error("上次运行发生崩溃：$head" + (frame?.let { " · $it" } ?: ""))
     }
 
     private fun restoreProxyIfDesired() {
@@ -148,6 +182,48 @@ class MainActivity : AppCompatActivity(), PermissionHost, CableHost {
             .onFailure {
                 ProxyRuntime.log.warn(
                     "自动恢复代理服务失败，请手动点「启动代理」：" +
+                        "${it.javaClass.simpleName}: ${it.message}"
+                )
+            }
+    }
+
+    /**
+     * 决策服务同理恢复。
+     *
+     * 决策服务是进程内运行的，不需要前台服务也能启动，但为了共享保活策略
+     * （守护巡检、唤醒锁），先确保 ProxyService 前台服务起来，再拉起决策服务。
+     * 如果用户只开了决策服务而没开代理，也会单独启动决策服务。
+     */
+    private fun restoreGutsyIfDesired() {
+        if (!RunState.gutsyDesired(this)) return
+        if (GutsyServiceRuntime.isRunning) return
+
+        // 防崩溃循环：上次进程是在"启动决策服务"的过程中死掉的
+        //（Java 崩溃或 native SIGSEGV 都会留下这个标记）→ 这次不自动拉起。
+        // 否则用户会遇到"一打开 App 就闪退"，连进设置关掉它的机会都没有。
+        if (RunState.gutsyBootPending(this)) {
+            RunState.setGutsyBootPending(this, false)
+            ProxyRuntime.log.warn(
+                "上次启动决策服务时进程异常退出，本次已跳过自动恢复；" +
+                    "可到「决策」页手动启动，若再次闪退请把「日志」页内容发出来"
+            )
+            return
+        }
+
+        // 确保 native 库已初始化
+        GutsyServiceRuntime.prepare(this)
+
+        // 如果代理服务没在跑但决策服务需要运行，先把代理前台服务拉起来
+        // （提供保活环境 + 守护巡检），然后再启动决策服务
+        if (!ProxyService.isAlive && RunState.proxyDesired(this)) {
+            runCatching { ProxyService.start(this) }
+        }
+
+        runCatching { GutsyServiceRuntime.start(this) }
+            .onSuccess { ProxyRuntime.log.info("检测到决策服务上次处于运行状态，已自动恢复") }
+            .onFailure {
+                ProxyRuntime.log.warn(
+                    "自动恢复决策服务失败，请手动在「设置 → 运行控制」里启动：" +
                         "${it.javaClass.simpleName}: ${it.message}"
                 )
             }
@@ -222,12 +298,28 @@ class MainActivity : AppCompatActivity(), PermissionHost, CableHost {
             val f = existing ?: tab.factory().also { tx.add(R.id.tabContent, it, tag) }
             fragments.add(f)
         }
+        // 预创建设置子页面（日志、充电线），默认隐藏
+        val logTag = "settings_log"
+        if (fm.findFragmentByTag(logTag) == null) {
+            val logFrag = LogFragment()
+            tx.add(R.id.tabContent, logFrag, logTag)
+            tx.hide(logFrag)
+        }
+        val cableTag = "settings_cable"
+        if (fm.findFragmentByTag(cableTag) == null) {
+            val cableFrag = CableFragment()
+            tx.add(R.id.tabContent, cableFrag, cableTag)
+            tx.hide(cableFrag)
+        }
         if (tx.isEmpty) tx.commit() else tx.commitNow()
     }
 
     private fun selectTab(index: Int) {
         if (index !in tabs.indices) return
         current = index
+
+        // 切换 Tab 时清除设置子页面栈
+        clearSettingsSubPages()
 
         val tx = supportFragmentManager.beginTransaction()
         fragments.forEachIndexed { i, f ->
@@ -250,6 +342,12 @@ class MainActivity : AppCompatActivity(), PermissionHost, CableHost {
     }
 
     private fun refreshCurrent() {
+        // 如果在设置子页面，刷新子页面
+        val sub = settingsSubFragment
+        if (sub != null && sub.isVisible) {
+            (sub as? Tile)?.refresh()
+            return
+        }
         (fragments.getOrNull(current) as? Tile)?.refresh()
     }
 
@@ -333,11 +431,79 @@ class MainActivity : AppCompatActivity(), PermissionHost, CableHost {
         ActivityCompat.requestPermissions(this, missing.toTypedArray(), REQ_BLE)
     }
 
-    /** 切到「日志」页签（充电线页的「看完整日志」用）。 */
+    /** 充电线页的「看完整日志」→ 打开日志子页面（先切到设置Tab，再打开子页面）。 */
     override fun openLogTab() {
-        val index = tabs.indexOfFirst { it.title == "日志" }
-        if (index >= 0) selectTab(index)
+        // 先切到设置 Tab
+        val settingsIndex = tabs.indexOfFirst { it.title == "设置" }
+        if (settingsIndex >= 0 && current != settingsIndex) {
+            selectTab(settingsIndex)
+        }
+        openLogPage()
     }
+
+    // ------------------------------------------------------------------ 设置子页面导航
+
+    private val settingsTabIndex: Int
+        get() = tabs.indexOfFirst { it.title == "设置" }
+
+    private fun clearSettingsSubPages() {
+        if (settingsSubFragment != null) {
+            val tx = supportFragmentManager.beginTransaction()
+            tx.hide(settingsSubFragment!!)
+            // 显示设置主页面
+            fragments.getOrNull(settingsTabIndex)?.let { tx.show(it) }
+            tx.commit()
+            settingsSubFragment = null
+            settingsSubStack.clear()
+        }
+    }
+
+    override fun openLogPage() {
+        val fm = supportFragmentManager
+        val logFrag = fm.findFragmentByTag("settings_log") ?: return
+        val settingsFrag = fragments.getOrNull(settingsTabIndex) ?: return
+
+        val tx = fm.beginTransaction()
+        tx.hide(settingsFrag)
+        tx.show(logFrag)
+        tx.commit()
+
+        settingsSubFragment = logFrag
+        settingsSubStack.add("log")
+        (logFrag as? Tile)?.refresh()
+    }
+
+    override fun openCablePage() {
+        val fm = supportFragmentManager
+        val cableFrag = fm.findFragmentByTag("settings_cable") ?: return
+        val settingsFrag = fragments.getOrNull(settingsTabIndex) ?: return
+
+        val tx = fm.beginTransaction()
+        tx.hide(settingsFrag)
+        tx.show(cableFrag)
+        tx.commit()
+
+        settingsSubFragment = cableFrag
+        settingsSubStack.add("cable")
+        (cableFrag as? Tile)?.refresh()
+    }
+
+    override fun popSettingsSubPage(): Boolean {
+        if (settingsSubFragment == null) return false
+        val fm = supportFragmentManager
+        val settingsFrag = fragments.getOrNull(settingsTabIndex) ?: return false
+
+        val tx = fm.beginTransaction()
+        tx.hide(settingsSubFragment!!)
+        tx.show(settingsFrag)
+        tx.commit()
+
+        settingsSubFragment = null
+        if (settingsSubStack.isNotEmpty()) settingsSubStack.removeLast()
+        return true
+    }
+
+    override fun isInSettingsSubPage(): Boolean = settingsSubFragment != null
 
     // ------------------------------------------------------------------ 设置页跳转
 

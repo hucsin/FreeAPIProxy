@@ -5,7 +5,6 @@ plugins {
 
 android {
     namespace = "com.freeapi.proxy"
-    // 注意：compileSdk 35 需要 AGP >= 8.6；当前用 8.2.2，故锁 34。
     compileSdk = 34
 
     defaultConfig {
@@ -26,12 +25,26 @@ android {
     }
 
     buildTypes {
+        debug {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+    }
+
+    // 使用项目本地的 debug keystore（~/.android 可能不可写）
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("../.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
     }
 
@@ -46,6 +59,9 @@ android {
 
     packaging {
         resources.excludes += setOf("META-INF/*.kotlin_module")
+        // Hexagon DSP skel（libggml-htp-v79.so）是 QUALCOMM DSP6 ELF，
+        // 绝不能被 ARM strip 处理，否则 fastrpc 加载会失败
+        jniLibs.keepDebugSymbols += "**/libggml-htp-*.so"
     }
 }
 
@@ -58,6 +74,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     // ZeroTier 用户态协议栈：入站监听 ZeroTier 虚拟网络用（com.zerotier.sockets）
     implementation(project(":libzt"))
+    // JSON 序列化（Gutsy 决策模型接口用）
+    implementation("com.google.code.gson:gson:2.10.1")
 
     // CablePolicy 是刻意写成纯 Kotlin 的（不碰任何 Android API），
     // 好让「跨午夜时段」这类边界能被单测钉住 —— 加了测试依赖才算真兑现这句注释。

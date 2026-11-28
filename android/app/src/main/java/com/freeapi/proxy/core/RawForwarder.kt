@@ -1,8 +1,13 @@
 package com.freeapi.proxy.core
 
 import com.freeapi.proxy.ProxyConfig
+import com.freeapi.proxy.zerotier.ZeroTierRuntime
+import com.freeapi.proxy.zerotier.ZtOutboundSocket
+import com.freeapi.proxy.zerotier.ZtTlsSocket
 import java.io.BufferedOutputStream
+import java.io.Closeable
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -17,11 +22,47 @@ import javax.net.ssl.SSLSocketFactory
 class PreResponseFailure(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 /**
+ * 上游连接的轻量抽象：输入流 + 输出流 + 关闭动作 + 可选的读超时设置。
+ *
+ * 为什么需要它 —— 系统 `Socket` 与 ZeroTier 出站（[ZtOutboundSocket] /
+ * [ZtTlsSocket]）没有公共父类，但转发逻辑对它们的使用方式完全一样：
+ * 往输出流写请求、从输入流读响应。用这个接口把差异屏蔽在「建连」这一步。
+ */
+private class UpstreamConn(
+    val input: InputStream,
+    val output: OutputStream,
+    private val closer: Closeable,
+    /** 设置读超时（毫秒）；null 表示不支持（ZeroTier 侧即如此） */
+    private val timeoutSetter: ((Int) -> Unit)? = null,
+    /** 半关闭输出；null 表示不支持 */
+    private val halfCloser: (() -> Unit)? = null,
+    val transportLabel: String,
+) {
+    fun setReadTimeout(ms: Int) {
+        timeoutSetter?.invoke(ms)
+    }
+
+    fun shutdownOutput() {
+        halfCloser?.invoke()
+    }
+
+    fun close() {
+        runCatching { closer.close() }
+    }
+}
+
+/**
  * Socket 直连转发（对应 node 的 socket 模式）。
  *
  * 与 node 的差别：node 复用 node:http/https 客户端完成协议，这里手写 HTTP/1.1
  * 请求行与头块，并对响应自己做分帧，因此能做到真正的「流式不透支内存」。
  * TLS 走 Android 系统栈（Conscrypt），与 Chrome 同源，指纹上比裸 TCP 库更自然。
+ *
+ * ## ZeroTier 出站
+ *
+ * 目标在 ZeroTier 网络内时，改用 [ZtOutboundSocket]（+ [ZtTlsSocket] 套 TLS）
+ * 走 ZeroTier 虚拟网络，不经过系统协议栈。路由判断见
+ * [ZeroTierRuntime.shouldRouteViaZeroTier]。
  */
 object RawForwarder {
 
@@ -40,48 +81,41 @@ object RawForwarder {
         if (host.isNullOrEmpty()) throw PreResponseFailure("target host is empty")
         val port = if (target.port > 0) target.port else if (scheme == "https") 443 else 80
 
+        // ---------- 阶段 0：判断是否走 ZeroTier 出站 ----------
+        val forceTransport = head.header("x-proxy-transport")
+        val viaZeroTier = ZeroTierRuntime.shouldRouteViaZeroTier(host, forceTransport)
+
         // ---------- 阶段 1：建连 + 发请求 + 读响应头（任何失败都可降级 fetch）----------
-        var sock: Socket = Socket()
+        var conn: UpstreamConn? = null
         var status: Int
         var reason: String
         var upHeaders: List<Header>
         val upReader: BufReader
 
         try {
-            sock.tcpNoDelay = true
-            sock.soTimeout = cfg.connectTimeoutMs
-            sock.connect(InetSocketAddress(host, port), cfg.connectTimeoutMs)
-
-            if (scheme == "https") {
-                val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
-                val tls = factory.createSocket(sock, host, port, true) as SSLSocket
-                tls.soTimeout = cfg.connectTimeoutMs
-                runCatching {
-                    val p = tls.sslParameters
-                    // 只留 TLS1.2/1.3，别回到 SSLv3/TLS1.0——上游基本都拒
-                    p.protocols = arrayOf("TLSv1.3", "TLSv1.2")
-                    // 保持证书链 + 主机名校验（与 node 的 rejectUnauthorized 默认行为一致）
-                    p.endpointIdentificationAlgorithm = "HTTPS"
-                    tls.sslParameters = p
-                }
-                tls.startHandshake()
-                sock = tls
+            conn = if (viaZeroTier) {
+                openZeroTierUpstream(host, port, scheme, cfg.connectTimeoutMs)
+            } else {
+                openSystemUpstream(host, port, scheme, cfg.connectTimeoutMs)
             }
 
-            val upOut = BufferedOutputStream(sock.getOutputStream(), 16 * 1024)
-            upReader = BufReader(sock.getInputStream())
+            val upOut = conn.output  // 已经是 buffered（见各 open* 里的包装）
+            upReader = BufReader(conn.input)
 
             val sent = sendRequest(upOut, cfg, head, target, body)
             stats.addUp(sent)
 
-            sock.soTimeout = cfg.connectTimeoutMs + 30_000
+            conn.setReadTimeout(cfg.connectTimeoutMs + 30_000)
             val parsed = readResponseHead(upReader)
             status = parsed.status
             reason = parsed.reason
             upHeaders = parsed.headers
         } catch (t: Throwable) {
-            closeQuietly(sock)
-            throw PreResponseFailure("connect/forward $host:$port failed: ${t.message}", t)
+            conn?.close()
+            throw PreResponseFailure(
+                "connect/forward $host:$port failed: ${t.message}" +
+                    if (viaZeroTier) " (zerotier)" else "", t
+            )
         }
 
         // ---------- 阶段 2：写响应（此后失败只能切连接，不能再降级）----------
@@ -101,7 +135,7 @@ object RawForwarder {
             )
 
             if (upFraming != Framing.NONE) {
-                sock.soTimeout = cfg.idleTimeoutMs
+                conn!!.setReadTimeout(cfg.idleTimeoutMs)
                 Relay.pump(
                     src = upReader,
                     dst = responder.out(),
@@ -111,10 +145,86 @@ object RawForwarder {
                     flushEach = true,
                 ) { stats.addDown(it) }
             }
+
             return !closeClient
         } finally {
-            closeQuietly(sock)
+            conn?.close()
         }
+    }
+
+    // -----------------------------------------------------------------------
+    // 建连：系统 socket 路径
+    // -----------------------------------------------------------------------
+
+    private fun openSystemUpstream(
+        host: String,
+        port: Int,
+        scheme: String,
+        connectTimeoutMs: Int,
+    ): UpstreamConn {
+        var sock: Socket = Socket()
+        sock.tcpNoDelay = true
+        sock.soTimeout = connectTimeoutMs
+        sock.connect(InetSocketAddress(host, port), connectTimeoutMs)
+
+        if (scheme == "https") {
+            val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
+            val tls = factory.createSocket(sock, host, port, true) as SSLSocket
+            tls.soTimeout = connectTimeoutMs
+            runCatching {
+                val p = tls.sslParameters
+                p.protocols = arrayOf("TLSv1.3", "TLSv1.2")
+                p.endpointIdentificationAlgorithm = "HTTPS"
+                tls.sslParameters = p
+            }
+            tls.startHandshake()
+            sock = tls
+        }
+
+        val out = BufferedOutputStream(sock.getOutputStream(), 16 * 1024)
+        return UpstreamConn(
+            input = sock.getInputStream(),
+            output = out,
+            closer = sock,
+            timeoutSetter = { ms -> runCatching { sock.soTimeout = ms } },
+            halfCloser = { runCatching { sock.shutdownOutput() } },
+            transportLabel = "socket",
+        )
+    }
+
+    // -----------------------------------------------------------------------
+    // 建连：ZeroTier 出站路径
+    // -----------------------------------------------------------------------
+
+    private fun openZeroTierUpstream(
+        host: String,
+        port: Int,
+        scheme: String,
+        connectTimeoutMs: Int,
+    ): UpstreamConn {
+        val zt = ZeroTierRuntime.openOutbound(host, port, connectTimeoutMs)
+
+        if (scheme == "https") {
+            val tls = ZtTlsSocket(zt, host, port)
+            return UpstreamConn(
+                input = tls.inputStream,
+                output = tls.outputStream,
+                closer = Closeable { tls.close() },
+                // ZeroTier 侧不支持 SO_RCVTIMEO（理由见 ZtOutboundSocket 类注释）
+                timeoutSetter = null,
+                halfCloser = null,
+                transportLabel = "zerotier+tls",
+            )
+        }
+
+        return UpstreamConn(
+            input = zt.inputStream,
+            output = zt.outputStream,
+            closer = Closeable { zt.close() },
+            timeoutSetter = null,
+            halfCloser = { zt.shutdownOutput() },
+            transportLabel = "zerotier",
+        )
     }
 
     /** 组装并发送请求行 + 头块 + body，返回 body 的载荷字节数。 */

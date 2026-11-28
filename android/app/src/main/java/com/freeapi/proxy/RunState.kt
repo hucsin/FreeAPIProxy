@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 
 /**
- * 「运行意图」持久化 —— 用户**希望**代理处于运行状态吗？
+ * 「运行意图」持久化 —— 用户**希望**代理/决策服务处于运行状态吗？
  *
  * 刻意与 [ConfigStore] 分开存，原因很具体：
  * 配置页保存时是**全量覆写**（`ConfigStore.save` 把每个字段都写一遍）。
@@ -21,6 +21,8 @@ object RunState {
 
     private const val PREF = "freeapi_run_state"
     private const val KEY_PROXY_DESIRED = "proxyDesired"
+    private const val KEY_GUTSY_DESIRED = "gutsyDesired"
+    private const val KEY_GUTSY_BOOT_PENDING = "gutsyBootPending"
 
     /**
      * 用户是否希望代理运行。
@@ -37,6 +39,36 @@ object RunState {
 
     fun setProxyDesired(ctx: Context, on: Boolean) {
         sp(ctx).edit().putBoolean(KEY_PROXY_DESIRED, on).apply()
+    }
+
+    /**
+     * 用户是否希望决策服务运行。
+     *
+     * 与代理独立控制，共用同一套保活策略（守护巡检、开机自启、唤醒锁）。
+     * 写入时机同样只认用户的明确动作：启动/停止决策服务按钮。
+     */
+    fun gutsyDesired(ctx: Context): Boolean =
+        sp(ctx).getBoolean(KEY_GUTSY_DESIRED, false)
+
+    fun setGutsyDesired(ctx: Context, on: Boolean) {
+        sp(ctx).edit().putBoolean(KEY_GUTSY_DESIRED, on).apply()
+    }
+
+    /**
+     * 决策服务是否正卡在"启动中"。
+     *
+     * 存在的唯一目的：**防崩溃循环**。启动决策服务要加载几百 MB 的模型并进 native
+     * 推理，一旦在这个过程里进程死掉（Java 崩溃或 native SIGSEGV），
+     * `gutsyDesired` 仍然是 true —— 下次冷启动会再次自动拉起、再次闪退，
+     * 用户连 App 都进不去。所以启动前置位、正常结束清位；
+     * 下次启动发现它还是 true，就说明"上次是在启动决策服务时挂的"，
+     * 这一次跳过自动恢复，让用户能正常打开 App。
+     */
+    fun gutsyBootPending(ctx: Context): Boolean =
+        sp(ctx).getBoolean(KEY_GUTSY_BOOT_PENDING, false)
+
+    fun setGutsyBootPending(ctx: Context, pending: Boolean) {
+        sp(ctx).edit().putBoolean(KEY_GUTSY_BOOT_PENDING, pending).apply()
     }
 
     private fun sp(ctx: Context): SharedPreferences =

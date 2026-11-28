@@ -161,6 +161,111 @@
                 android:textSize="11sp" />
         </com.freeapi.proxy.ui.widget.CardLayout>
 
+        <!-- ============================= 运行控制 ============================= -->
+        <com.freeapi.proxy.ui.widget.CardLayout
+            style="@style/Card"
+            app:cardIcon="@drawable/ic_tab_dashboard"
+            app:cardTitle="运行控制">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="代理服务"
+                android:textColor="@color/brand_dark"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnProxyStart"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/btn_start" />
+
+                <Button
+                    android:id="@+id/btnProxyRestart"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:text="@string/btn_restart" />
+
+                <Button
+                    android:id="@+id/btnProxyStop"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:text="@string/btn_stop" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btnProxyResetStats"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/btn_reset_stats" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="14dp"
+                android:background="@color/card_border" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="决策服务"
+                android:textColor="@color/brand_dark"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnGutsyStart"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/btn_start" />
+
+                <Button
+                    android:id="@+id/btnGutsyRestart"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:text="@string/btn_restart" />
+
+                <Button
+                    android:id="@+id/btnGutsyStop"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:text="@string/btn_stop" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvGutsyControlHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:textColor="@color/muted"
+                android:textSize="11sp" />
+        </com.freeapi.proxy.ui.widget.CardLayout>
+
         <!-- ============================= 权限与保活 ============================= -->
         <com.freeapi.proxy.ui.widget.CardLayout
             style="@style/Card"
@@ -346,6 +451,74 @@
                 android:text="小米 / 红米（MIUI、HyperOS）用户特别注意：「一键清理」和从最近任务划掉卡片等价于 force-stop——会杀掉进程、撤销全部守护闹钟，之后本应用收不到任何广播和闹钟，只能手动再打开一次才能恢复。请把省电策略设为「无限制」，并在最近任务里长按本应用卡片点锁图标加锁，就不会再被清理。"
                 android:textColor="@color/muted"
                 android:textSize="12sp" />
+        </com.freeapi.proxy.ui.widget.CardLayout>
+
+        <!-- ============================= 功能工具 ============================= -->
+        <com.freeapi.proxy.ui.widget.CardLayout
+            style="@style/Card"
+            app:cardIcon="@drawable/ic_card_schedule"
+            app:cardTitle="功能工具">
+
+            <LinearLayout
+                android:id="@+id/rowLog"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp">
+
+                <TextView
+                    style="@style/StatKey"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="运行日志"
+                    android:textColor="@color/brand_dark"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:src="@drawable/ic_chevron"
+                    app:tint="@color/muted" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/card_border" />
+
+            <LinearLayout
+                android:id="@+id/rowCable"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp">
+
+                <TextView
+                    style="@style/StatKey"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="充电线控制"
+                    android:textColor="@color/brand_dark"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:src="@drawable/ic_chevron"
+                    app:tint="@color/muted" />
+            </LinearLayout>
         </com.freeapi.proxy.ui.widget.CardLayout>
     </LinearLayout>
 </ScrollView>

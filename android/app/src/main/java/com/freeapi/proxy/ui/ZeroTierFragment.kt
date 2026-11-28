@@ -47,6 +47,26 @@ class ZeroTierFragment : Fragment(), Tile {
         // 载入持久化的网络列表（幂等）
         ZeroTierRuntime.prepare(ctx)
 
+        // 回填网络 ID：已加入网络 > 最近加入记录 > 默认决策网络
+        if (b.etNetId.text.isNullOrEmpty()) {
+            val existingNets = ZeroTierRuntime.networks()
+            when {
+                existingNets.isNotEmpty() -> {
+                    // 有已加入的网络，填最近加入的那个（列表第一个）
+                    b.etNetId.setText(existingNets.first())
+                }
+                else -> {
+                    val lastId = ZeroTierStore.lastNetworkId(ctx)
+                    if (!lastId.isNullOrEmpty()) {
+                        b.etNetId.setText(lastId)
+                    } else {
+                        // 首次使用：默认填入决策服务网络 ID
+                        b.etNetId.setText(com.freeapi.proxy.gutsy.GUTSY_DEFAULT_NETWORK_ID)
+                    }
+                }
+            }
+        }
+
         b.btnZtToggle.setOnClickListener { onToggleNode() }
 
         b.btnJoin.setOnClickListener {
@@ -97,6 +117,10 @@ class ZeroTierFragment : Fragment(), Tile {
             toast("地址已复制")
         }
 
+        b.btnZtTestOutbound.setOnClickListener {
+            testOutbound()
+        }
+
         b.swZtAutoStart.setOnCheckedChangeListener { _, checked ->
             if (suppressSwitchCallback) return@setOnCheckedChangeListener
             ZeroTierStore.setAutoStart(ctx, checked)
@@ -108,6 +132,169 @@ class ZeroTierFragment : Fragment(), Tile {
     override fun onDestroyView() {
         _b = null
         super.onDestroyView()
+    }
+
+    // -----------------------------------------------------------------------
+    // 出站测试
+    // -----------------------------------------------------------------------
+
+    @Volatile
+    private var testRunning = false
+
+    private fun testOutbound() {
+        if (testRunning) {
+            toast("测试进行中，请稍候…")
+            return
+        }
+        val ctx = requireContext()
+        val urlStr = b.etZtTestUrl.text.toString().trim()
+        if (urlStr.isEmpty()) {
+            toast("请输入测试 URL")
+            return
+        }
+
+        val url = try {
+            java.net.URL(urlStr)
+        } catch (t: Throwable) {
+            toast("URL 格式不对：${t.message}")
+            return
+        }
+
+        val scheme = url.protocol?.lowercase() ?: ""
+        if (scheme != "http" && scheme != "https") {
+            toast("只支持 http / https")
+            return
+        }
+
+        val host = url.host ?: ""
+        val port = if (url.port > 0) url.port else if (scheme == "https") 443 else 80
+        val path = buildString {
+            append(url.path?.takeIf { it.isNotEmpty() } ?: "/")
+            url.query?.let { append('?').append(it) }
+        }
+
+        if (!ZeroTierRuntime.isNodeRunning) {
+            toast("ZeroTier 节点未启动")
+            return
+        }
+
+        testRunning = true
+        b.btnZtTestOutbound.isEnabled = false
+        b.tvZtTestResult.text = "测试中…"
+        b.tvZtTestResult.setTextColor(color(R.color.muted))
+
+        Thread({
+            val result = try {
+                runZtOutboundTest(scheme, host, port, path)
+            } catch (t: Throwable) {
+                TestResult(false, t.message ?: t.javaClass.simpleName, "")
+            }
+            activity?.runOnUiThread {
+                testRunning = false
+                b.btnZtTestOutbound.isEnabled = true
+                val (ok, summary, body) = result
+                val colorId = if (ok) R.color.ok else R.color.err
+                b.tvZtTestResult.setTextColor(color(colorId))
+                b.tvZtTestResult.text = buildString {
+                    append(summary)
+                    if (body.isNotEmpty()) {
+                        append("\n\n响应体（前 500 字节）：\n").append(body)
+                    }
+                }
+            }
+        }, "zt-outbound-test").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private data class TestResult(val ok: Boolean, val summary: String, val body: String)
+
+    /**
+     * 走 ZeroTier 出站发起一次 HTTP(S) 请求，验证链路是否通畅。
+     *
+     * 完全手写 HTTP/1.1，不依赖 OkHttp——因为 OkHttp 的 transport 层绑定了
+     * `java.net.Socket`，没法直接用 ZeroTierSocket。这里只是测试工具，
+     * 够用来验证连通性就行。
+     */
+    private fun runZtOutboundTest(
+        scheme: String,
+        host: String,
+        port: Int,
+        path: String,
+    ): TestResult {
+        val zt = ZeroTierRuntime.openOutbound(host, port, 15_000)
+        try {
+            val input: java.io.InputStream
+            val output: java.io.OutputStream
+
+            if (scheme == "https") {
+                val tls = com.freeapi.proxy.zerotier.ZtTlsSocket(zt, host, port)
+                input = tls.inputStream
+                output = tls.outputStream
+            } else {
+                input = zt.inputStream
+                output = zt.outputStream
+            }
+
+            // 发请求
+            val req = buildString {
+                append("GET ").append(path).append(" HTTP/1.1\r\n")
+                append("Host: ").append(host)
+                if (port != 80 && port != 443) append(':').append(port)
+                append("\r\n")
+                append("User-Agent: FreeAPIProxy-ZT-Test/1.0\r\n")
+                append("Accept: */*\r\n")
+                append("Connection: close\r\n")
+                append("\r\n")
+            }
+            output.write(req.toByteArray(Charsets.ISO_8859_1))
+            output.flush()
+
+            // 读响应头
+            val reader = com.freeapi.proxy.core.BufReader(input)
+            val statusLine = reader.readLine() ?: throw java.io.IOException("响应为空")
+            val statusCode = statusLine
+                .substringAfter(' ')
+                .substringBefore(' ')
+                .toIntOrNull() ?: 0
+
+            val headers = ArrayList<Pair<String, String>>()
+            var contentLength = -1L
+            while (true) {
+                val line = reader.readLine() ?: break
+                if (line.isEmpty()) break
+                val colon = line.indexOf(':')
+                if (colon > 0) {
+                    val name = line.substring(0, colon).trim()
+                    val value = line.substring(colon + 1).trim()
+                    headers.add(name to value)
+                    if (name.equals("content-length", ignoreCase = true)) {
+                        contentLength = value.toLongOrNull() ?: -1L
+                    }
+                }
+            }
+
+            // 读 body（最多 500 字节用于展示）
+            val maxRead = minOf(500L, if (contentLength > 0) contentLength else 500L)
+            val bodyBuf = ByteArray(maxRead.toInt())
+            var total = 0
+            while (total < maxRead) {
+                val n = input.read(bodyBuf, total, (maxRead - total).toInt())
+                if (n < 0) break
+                total += n
+            }
+            val body = String(bodyBuf, 0, total, Charsets.UTF_8)
+
+            val ok = statusCode in 200..299 || statusCode == 401 || statusCode == 403
+            val summary = buildString {
+                append(if (ok) "✅ 成功" else "❌ 失败").append(" · HTTP ").append(statusCode)
+                append(" · ").append(statusLine.substringAfter(' ').substringAfter(' ').trim())
+            }
+            return TestResult(ok, summary, body)
+        } finally {
+            zt.close()
+        }
     }
 
     // -----------------------------------------------------------------------

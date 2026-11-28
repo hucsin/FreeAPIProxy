@@ -208,6 +208,51 @@
                 android:textSize="11sp" />
         </com.freeapi.proxy.ui.widget.CardLayout>
 
+        <!-- ============================ 出站测试 ============================ -->
+        <com.freeapi.proxy.ui.widget.CardLayout
+            style="@style/Card"
+            app:cardIcon="@drawable/ic_card_test"
+            app:cardTitle="ZeroTier 出站测试">
+
+            <EditText
+                android:id="@+id/etZtTestUrl"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="测试 URL（ZeroTier 网络内的 HTTP/HTTPS 地址）"
+                android:inputType="textNoSuggestions"
+                android:maxLines="1"
+                android:text="http://10.0.165.226:3457/v1/messages"
+                android:textColorHint="@color/hint"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/btnZtTestOutbound"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="测试（走 ZeroTier）" />
+
+            <TextView
+                android:id="@+id/tvZtTestResult"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_log"
+                android:fontFamily="monospace"
+                android:padding="8dp"
+                android:text="（点按钮测试 ZeroTier 出站是否通畅）"
+                android:textColor="@color/log_fg"
+                android:textSize="11sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="通过 ZeroTier 虚拟网络发起 HTTP 请求，验证出站链路是否正常。目标需在已加入的 ZeroTier 网络内。"
+                android:textColor="@color/muted"
+                android:textSize="11sp" />
+        </com.freeapi.proxy.ui.widget.CardLayout>
+
         <!-- ============================ 使用前提 ============================ -->
         <com.freeapi.proxy.ui.widget.CardLayout
             style="@style/Card"

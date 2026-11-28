@@ -1,0 +1,18 @@
+{
+	"InstallScripts" : 
+	[
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-android/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-android/llama-build/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-android/llama-build/ggml/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-android/llama-build/ggml/src/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-android/llama-build/ggml/src/ggml-cpu/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-android/llama-build/src/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-android/llama-build/vendor/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-android/llama-build/vendor/hash/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-android/llama-build/vendor/miniaudio/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-android/llama-build/vendor/nlohmann/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-android/llama-build/vendor/sheredom/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-android/llama-build/vendor/stb/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

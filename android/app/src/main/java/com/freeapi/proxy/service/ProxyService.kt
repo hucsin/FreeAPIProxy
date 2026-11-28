@@ -21,6 +21,8 @@ import com.freeapi.proxy.MainActivity
 import com.freeapi.proxy.ProxyRuntime
 import com.freeapi.proxy.R
 import com.freeapi.proxy.RunState
+import com.freeapi.proxy.gutsy.GutsyModelManager
+import com.freeapi.proxy.gutsy.GutsyServiceRuntime
 import com.freeapi.proxy.zerotier.ZeroTierRuntime
 import com.freeapi.proxy.zerotier.ZeroTierStore
 
@@ -134,6 +136,18 @@ class ProxyService : Service() {
             val ztErr = ZeroTierRuntime.startNode(this)
             if (ztErr != null) {
                 ProxyRuntime.log.warn("ZeroTier 节点未启动：$ztErr")
+            }
+        }
+
+        // 决策服务：如果用户希望它运行，趁代理服务启动把它带起来。
+        // 共用同一个前台服务的保活环境（唤醒锁、守护巡检）。
+        if (RunState.gutsyDesired(this) && !GutsyServiceRuntime.isRunning) {
+            GutsyServiceRuntime.prepare(this)
+            val state = GutsyServiceRuntime.state
+            if (state !is GutsyServiceRuntime.State.Starting &&
+                state !is GutsyServiceRuntime.State.Loading) {
+                GutsyServiceRuntime.start(this)
+                ProxyRuntime.log.info("代理服务启动时顺带拉起决策服务")
             }
         }
 

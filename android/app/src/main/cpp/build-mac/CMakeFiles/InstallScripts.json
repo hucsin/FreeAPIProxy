@@ -1,0 +1,35 @@
+{
+	"InstallScripts" : 
+	[
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/ggml/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/ggml/src/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/ggml/src/ggml-cpu/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/src/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/vendor/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/vendor/hash/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/vendor/miniaudio/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/vendor/nlohmann/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/vendor/sheredom/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/vendor/stb/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/vendor/cpp-httplib/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/common/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/tools/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/tools/batched-bench/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/tools/gguf-split/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/tools/imatrix/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/tools/llama-bench/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/tools/completion/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/tools/perplexity/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/tools/quantize/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/tools/tokenize/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/tools/tts/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/tools/mtmd/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/tools/cvector-generator/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/tools/export-lora/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/tools/fit-params/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/tools/results/cmake_install.cmake",
+		"/Users/iceet/Work/FreeAPIProxy/android/app/src/main/cpp/build-mac/app/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

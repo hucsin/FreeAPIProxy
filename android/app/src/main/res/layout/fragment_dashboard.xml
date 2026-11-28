@@ -199,45 +199,76 @@
                 android:textColor="@color/err"
                 android:textSize="12sp"
                 android:visibility="gone" />
+
+            <!-- 决策服务状态 -->
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="14dp"
+                android:background="@color/card_border" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <View
+                    android:id="@+id/dotGutsyStatus"
+                    android:layout_width="10dp"
+                    android:layout_height="10dp"
+                    android:background="@drawable/bg_dot" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="决策服务"
+                    android:textColor="@color/muted"
+                    android:textSize="13sp" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/tvGutsyStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="未启动"
+                    android:textColor="@color/muted"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <TextView style="@style/StatKey" android:text="模型" />
+                <TextView android:id="@+id/tvGutsyModel" style="@style/StatVal" android:text="—" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <TextView style="@style/StatKey" android:text="决策请求" />
+                <TextView android:id="@+id/tvGutsyRequests" style="@style/StatVal" android:text="0" />
+            </LinearLayout>
         </com.freeapi.proxy.ui.widget.CardLayout>
-
-        <!-- ============================= 控制 ============================= -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btnToggle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/btn_start" />
-
-            <Button
-                android:id="@+id/btnRestart"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:text="@string/btn_restart" />
-
-            <Button
-                android:id="@+id/btnResetStats"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:text="清零统计" />
-        </LinearLayout>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:layout_marginBottom="16dp"
-            android:text="提示：这里显示的是本机 / 局域网访问地址；ZeroTier 虚拟网络上的访问地址见「ZeroTier」页。"
+            android:text="提示：代理与决策服务的启停控制在「设置」页；这里显示本机 / 局域网访问地址；ZeroTier 虚拟网络上的访问地址见「ZeroTier」页。"
             android:textColor="@color/muted"
             android:textSize="11sp" />
     </LinearLayout>

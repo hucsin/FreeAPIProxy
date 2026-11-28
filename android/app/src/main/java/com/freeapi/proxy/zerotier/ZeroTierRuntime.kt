@@ -5,6 +5,7 @@ import com.freeapi.proxy.core.ProxyLog
 import com.zerotier.sockets.ZeroTierNative
 import com.zerotier.sockets.ZeroTierNode
 import java.io.File
+import java.io.IOException
 
 /**
  * ZeroTier 运行时（进程内单例）。
@@ -370,6 +371,9 @@ object ZeroTierRuntime {
         val l = parseId(id) ?: return "Network ID 无法解析为 64 位整数"
         if (networks().contains(id)) return "该网络已在列表中"
 
+        // 保存为「最近加入的网络 ID」，下次进入页面回填到输入框
+        ZeroTierStore.setLastNetworkId(ctx, id)
+
         synchronized(lock) { joined.add(id) }
         ZeroTierStore.saveNetworks(ctx, networks())
 
@@ -727,6 +731,78 @@ object ZeroTierRuntime {
     /** 宿主挂载成功后回报实际绑定地址，仅用于展示 */
     fun noteBoundAddress(addr: String?) {
         boundAddress = addr
+    }
+
+    // -----------------------------------------------------------------------
+    // 出站路由
+    // -----------------------------------------------------------------------
+
+    /**
+     * 判断目标地址是否应该走 ZeroTier 出站。
+     *
+     * 判据（任一命中即走 ZT）：
+     * 1. `forceTransport == "zerotier"` —— 调用方显式要求（来自 X-Proxy-Transport 头）
+     * 2. 目标是 IPv4 地址，且落在某个已就绪 ZeroTier 网络的 /24 网段内
+     *    （ZeroTier 默认 managed route 就是 /24，绝大多数场景够用）
+     *
+     * 域名目标只有在显式强制时才走 ZT——因为我们没法在不解析的情况下
+     * 判断域名解析后的 IP 是否在 ZT 网段内，而这里又不想做 DNS。
+     */
+    fun shouldRouteViaZeroTier(host: String, forceTransport: String? = null): Boolean {
+        if (!running || !available) return false
+
+        if (!forceTransport.isNullOrEmpty()) {
+            if (forceTransport.equals("zerotier", ignoreCase = true)) return true
+        }
+
+        // 拿到所有已就绪网络的虚拟 IP，推 /24 网段
+        val nets = (state as? State.Running)?.networks ?: return false
+        val readyIps = nets.mapNotNull {
+            if (it.transportReady) it.ipv4 else null
+        }
+        if (readyIps.isEmpty()) return false
+
+        // 目标是不是 IPv4 地址
+        val targetV4 = try {
+            val addr = java.net.InetAddress.getByName(host)
+            if (addr is java.net.Inet4Address) addr else null
+        } catch (_: Throwable) {
+            null
+        } ?: return false  // 域名或解析失败，不自动走 ZT
+
+        val targetBytes = targetV4.address
+        for (ztIp in readyIps) {
+            val ztBytes = try {
+                java.net.InetAddress.getByName(ztIp).address
+            } catch (_: Throwable) {
+                continue
+            }
+            if (ztBytes.size != 4 || targetBytes.size != 4) continue
+            // /24：前三字节相同
+            if (ztBytes[0] == targetBytes[0] &&
+                ztBytes[1] == targetBytes[1] &&
+                ztBytes[2] == targetBytes[2]
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * 打开一条 ZeroTier 出站 TCP 连接。
+     *
+     * @throws IOException 节点未就绪或连接失败
+     */
+    fun openOutbound(host: String, port: Int, connectTimeoutMs: Int): ZtOutboundSocket {
+        if (!running || !available) {
+            throw IOException("ZeroTier 节点未运行")
+        }
+        val s = (state as? State.Running)
+        if (s == null || s.networks.none { it.transportReady }) {
+            throw IOException("ZeroTier 网络尚未就绪")
+        }
+        return ZtOutboundSocket(host, port, connectTimeoutMs)
     }
 
     // -----------------------------------------------------------------------

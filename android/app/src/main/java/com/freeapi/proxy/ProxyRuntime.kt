@@ -4,6 +4,7 @@ import android.content.Context
 import com.freeapi.proxy.core.ProxyEngine
 import com.freeapi.proxy.core.ProxyLog
 import com.freeapi.proxy.core.ProxyStats
+import com.freeapi.proxy.gutsy.GutsyServiceRuntime
 import com.freeapi.proxy.zerotier.ZeroTierRuntime
 import com.freeapi.proxy.zerotier.ZtListener
 
@@ -47,6 +48,9 @@ object ProxyRuntime {
         ZeroTierRuntime.currentPort = { config.listenPort }
         ZeroTierRuntime.listenerAttach = { attachZtListener() }
         ZeroTierRuntime.listenerDetach = { detachZtListener() }
+
+        // ---- Gutsy 决策服务 ----
+        GutsyServiceRuntime.log = log
     }
 
     fun loadConfig(ctx: Context) {

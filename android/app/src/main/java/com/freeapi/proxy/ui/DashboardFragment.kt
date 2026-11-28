@@ -8,12 +8,11 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
-import com.freeapi.proxy.ConfigStore
 import com.freeapi.proxy.ProxyRuntime
 import com.freeapi.proxy.R
-import com.freeapi.proxy.RunState
 import com.freeapi.proxy.core.ProxyStats
 import com.freeapi.proxy.databinding.FragmentDashboardBinding
+import com.freeapi.proxy.gutsy.GutsyServiceRuntime
 import com.freeapi.proxy.service.ProxyService
 import com.freeapi.proxy.zerotier.ZeroTierRuntime
 import java.net.Inet4Address
@@ -21,9 +20,9 @@ import java.net.NetworkInterface
 import java.util.Collections
 
 /**
- * 仪表盘：一眼看到「在不在跑」，并且能立刻启停。
+ * 仪表盘：一眼看到代理和决策服务的运行状态与统计。
  *
- * 把「状态」与「控制」合并到同一页是有意的——这是最高频的路径，不该埋进二级页面。
+ * 启停控制已移至「设置」页，这里只展示状态。
  */
 class DashboardFragment : Fragment(), Tile {
 
@@ -40,45 +39,6 @@ class DashboardFragment : Fragment(), Tile {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        b.btnToggle.setOnClickListener {
-            val ctx = requireContext()
-            if (ProxyRuntime.isRunning) {
-                // 记下"用户主动停止"的意图 —— App 被杀后重开时据此判断不该自动恢复
-                RunState.setProxyDesired(ctx, false)
-                ProxyService.stop(ctx)
-                toast("正在停止…")
-            } else {
-                RunState.setProxyDesired(ctx, true)
-                val cfg = ConfigStore.load(ctx)
-                ProxyRuntime.stageConfig(cfg)
-                ProxyService.start(ctx)
-                toast("正在启动…")
-            }
-            b.root.postDelayed({ refresh() }, 500)
-        }
-
-        b.btnRestart.setOnClickListener {
-            val ctx = requireContext()
-            // 重启意味着"要它跑"，意图记为真
-            RunState.setProxyDesired(ctx, true)
-            val cfg = ConfigStore.load(ctx)
-            ProxyRuntime.stageConfig(cfg)
-            if (ProxyRuntime.isRunning) {
-                ProxyService.restart(ctx)
-                toast("正在重启…")
-            } else {
-                ProxyService.start(ctx)
-                toast("正在启动…")
-            }
-            b.root.postDelayed({ refresh() }, 800)
-        }
-
-        b.btnResetStats.setOnClickListener {
-            ProxyRuntime.resetStats()
-            refresh()
-            toast("统计已清零")
-        }
-
         refresh()
     }
 
@@ -139,14 +99,67 @@ class DashboardFragment : Fragment(), Tile {
         binding.tvTunnels.text = s.tunnels.toString()
         binding.tvEndpoint.text = endpointText(cfg.listenPort)
 
-        binding.btnToggle.text = getString(if (running) R.string.btn_stop else R.string.btn_start)
-
         val err = ProxyRuntime.lastError ?: s.lastError
         if (err.isNullOrEmpty()) {
             binding.tvLastError.visibility = View.GONE
         } else {
             binding.tvLastError.visibility = View.VISIBLE
             binding.tvLastError.text = "最近错误：$err"
+        }
+
+        // ---- 决策服务状态 ----
+        refreshGutsyStatus(binding)
+    }
+
+    /**
+     * 刷新决策服务状态显示。
+     * 决策服务可以独立启停，状态单独展示。
+     */
+    private fun refreshGutsyStatus(binding: FragmentDashboardBinding) {
+        val ctx = context ?: return
+        // 确保运行时已初始化（第一次进入仪表盘时可能还没初始化过）
+        if (GutsyServiceRuntime.state == GutsyServiceRuntime.State.Unavailable) {
+            GutsyServiceRuntime.prepare(ctx)
+        }
+
+        when (val state = GutsyServiceRuntime.state) {
+            is GutsyServiceRuntime.State.Running -> {
+                binding.dotGutsyStatus.backgroundTintList = ColorStateList.valueOf(color(R.color.ok))
+                binding.tvGutsyStatus.text = "运行中"
+                binding.tvGutsyStatus.setTextColor(color(R.color.ok))
+                binding.tvGutsyModel.text = state.modelName
+                binding.tvGutsyRequests.text = state.totalRequests.toString()
+            }
+            is GutsyServiceRuntime.State.Starting,
+            is GutsyServiceRuntime.State.Loading -> {
+                binding.dotGutsyStatus.backgroundTintList = ColorStateList.valueOf(color(R.color.warn))
+                binding.tvGutsyStatus.text = if (state is GutsyServiceRuntime.State.Loading)
+                    "加载模型中…" else "启动中…"
+                binding.tvGutsyStatus.setTextColor(color(R.color.warn))
+                binding.tvGutsyModel.text = "—"
+                binding.tvGutsyRequests.text = "0"
+            }
+            is GutsyServiceRuntime.State.Failed -> {
+                binding.dotGutsyStatus.backgroundTintList = ColorStateList.valueOf(color(R.color.err))
+                binding.tvGutsyStatus.text = "启动失败"
+                binding.tvGutsyStatus.setTextColor(color(R.color.err))
+                binding.tvGutsyModel.text = "—"
+                binding.tvGutsyRequests.text = "0"
+            }
+            is GutsyServiceRuntime.State.Stopped -> {
+                binding.dotGutsyStatus.backgroundTintList = ColorStateList.valueOf(color(R.color.muted))
+                binding.tvGutsyStatus.text = "已停止"
+                binding.tvGutsyStatus.setTextColor(color(R.color.muted))
+                binding.tvGutsyModel.text = "—"
+                binding.tvGutsyRequests.text = "0"
+            }
+            is GutsyServiceRuntime.State.Unavailable -> {
+                binding.dotGutsyStatus.backgroundTintList = ColorStateList.valueOf(color(R.color.muted))
+                binding.tvGutsyStatus.text = "Native 不可用"
+                binding.tvGutsyStatus.setTextColor(color(R.color.muted))
+                binding.tvGutsyModel.text = "—"
+                binding.tvGutsyRequests.text = "0"
+            }
         }
     }
 

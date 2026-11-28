@@ -17,6 +17,7 @@ object ZeroTierStore {
     private const val PREF = "freeapi_zerotier"
     private const val KEY_NETWORKS = "networks"
     private const val KEY_AUTO_START = "autoStart"
+    private const val KEY_LAST_NETWORK = "lastNetworkId"
 
     private fun sp(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
@@ -51,5 +52,20 @@ object ZeroTierStore {
 
     fun setAutoStart(ctx: Context, on: Boolean) {
         sp(ctx).edit().putBoolean(KEY_AUTO_START, on).apply()
+    }
+
+    /**
+     * 最近一次加入/输入的网络 ID。
+     *
+     * 用于下次进入页面时回填到输入框，免去用户重复输入。
+     * 优先级：有已加入网络时取列表第一个，否则取 lastNetworkId，最后才是默认值。
+     */
+    fun lastNetworkId(ctx: Context): String? {
+        val v = sp(ctx).getString(KEY_LAST_NETWORK, null)
+        return if (v.isNullOrEmpty()) null else v
+    }
+
+    fun setLastNetworkId(ctx: Context, id: String) {
+        sp(ctx).edit().putString(KEY_LAST_NETWORK, id.trim().lowercase()).apply()
     }
 }

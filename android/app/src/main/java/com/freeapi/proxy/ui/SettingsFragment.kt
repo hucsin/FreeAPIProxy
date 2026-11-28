@@ -26,7 +26,9 @@ import com.freeapi.proxy.cable.BlePermissions
 import com.freeapi.proxy.cable.CableRuntime
 import com.freeapi.proxy.databinding.FragmentSettingsBinding
 import com.freeapi.proxy.service.ProxyScheduler
+import com.freeapi.proxy.service.ProxyService
 import com.freeapi.proxy.service.VendorSettings
+import com.freeapi.proxy.gutsy.GutsyServiceRuntime
 
 /** 权限页需要 Activity 代劳的动作（涉及 startActivity / 权限回调，只能由 Activity 发起）。 */
 interface PermissionHost {
@@ -111,6 +113,43 @@ class SettingsFragment : Fragment(), Tile {
             ).show()
         }
 
+        // ---- 运行控制：代理服务 ----
+        b.btnProxyStart.setOnClickListener {
+            ProxyService.start(requireContext())
+            toast("正在启动代理…")
+        }
+        b.btnProxyRestart.setOnClickListener {
+            ProxyService.restart(requireContext())
+            toast("正在重启代理…")
+        }
+        b.btnProxyStop.setOnClickListener {
+            ProxyService.stop(requireContext())
+            toast("已停止代理")
+        }
+        b.btnProxyResetStats.setOnClickListener {
+            ProxyRuntime.resetStats()
+            toast("统计已清零")
+        }
+
+        // ---- 运行控制：决策服务 ----
+        b.btnGutsyStart.setOnClickListener {
+            val c = requireContext()
+            GutsyServiceRuntime.prepare(c)
+            GutsyServiceRuntime.start(c)
+            toast("正在启动决策服务…")
+        }
+        b.btnGutsyRestart.setOnClickListener {
+            val c = requireContext()
+            GutsyServiceRuntime.stop()
+            GutsyServiceRuntime.prepare(c)
+            GutsyServiceRuntime.start(c)
+            toast("正在重启决策服务…")
+        }
+        b.btnGutsyStop.setOnClickListener {
+            GutsyServiceRuntime.stop()
+            toast("已停止决策服务")
+        }
+
         b.btnPermNotif.setOnClickListener { host?.requestNotifPermission() }
         b.btnPermBattery.setOnClickListener { host?.requestBatteryWhitelist() }
         b.btnPermPower.setOnClickListener { host?.openPowerSaveSettings() }
@@ -118,6 +157,14 @@ class SettingsFragment : Fragment(), Tile {
         b.btnPermBle.setOnClickListener { host?.requestBlePermissions() }
 
         b.btnUpdate.setOnClickListener { checkUpdate() }
+
+        // 功能工具入口
+        b.rowLog.setOnClickListener {
+            (activity as? SettingsHost)?.openLogPage()
+        }
+        b.rowCable.setOnClickListener {
+            (activity as? SettingsHost)?.openCablePage()
+        }
 
         refresh()
     }
@@ -182,6 +229,34 @@ class SettingsFragment : Fragment(), Tile {
     override fun refresh() {
         val binding = _b ?: return
         val ctx = requireContext()
+
+        // ---- 运行控制按钮状态 ----
+        val proxyRunning = ProxyRuntime.snapshot().running
+        binding.btnProxyStart.isEnabled = !proxyRunning
+        binding.btnProxyRestart.isEnabled = proxyRunning
+        binding.btnProxyStop.isEnabled = proxyRunning
+
+        // 决策服务运行状态
+        val gutsyState = GutsyServiceRuntime.state
+        val gutsyRunning = gutsyState is GutsyServiceRuntime.State.Running
+        val gutsyBusy = gutsyState is GutsyServiceRuntime.State.Starting ||
+            gutsyState is GutsyServiceRuntime.State.Loading
+        binding.btnGutsyStart.isEnabled = !gutsyRunning && !gutsyBusy &&
+            gutsyState !is GutsyServiceRuntime.State.Unavailable
+        binding.btnGutsyRestart.isEnabled = gutsyRunning
+        binding.btnGutsyStop.isEnabled = gutsyRunning
+        binding.tvGutsyControlHint.text = when (gutsyState) {
+            is GutsyServiceRuntime.State.Unavailable -> "Native 库不可用，无法启动决策服务"
+            is GutsyServiceRuntime.State.Starting -> "正在启动…"
+            is GutsyServiceRuntime.State.Loading -> "正在加载模型…"
+            is GutsyServiceRuntime.State.Failed -> "启动失败：${gutsyState.message}"
+            else -> "代理和决策服务独立启停，共用同一个保活策略（守护巡检、开机自启、唤醒锁）"
+        }
+        binding.tvGutsyControlHint.setTextColor(color(when (gutsyState) {
+            is GutsyServiceRuntime.State.Failed -> R.color.err
+            is GutsyServiceRuntime.State.Unavailable -> R.color.muted
+            else -> R.color.muted
+        }))
 
         val notifOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) ==
@@ -344,6 +419,8 @@ class SettingsFragment : Fragment(), Tile {
     }
 
     private fun color(id: Int): Int = ContextCompat.getColor(requireContext(), id)
+
+    private fun toast(msg: String) = Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
 
     private fun dp(v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), requireContext().resources.displayMetrics)
