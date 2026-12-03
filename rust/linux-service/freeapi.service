@@ -1,0 +1,28 @@
+[Unit]
+Description=freeapi egress proxy (Rust)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+
+ExecStart=/opt/freeapi/freeapi-proxy --port 8788 --mode auto
+WorkingDirectory=/opt/freeapi
+User=freeapi
+Group=freeapi
+
+EnvironmentFile=-/etc/freeapi/freeapi.env
+
+Restart=always
+RestartSec=3
+
+StandardOutput=journal
+StandardError=journal
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
