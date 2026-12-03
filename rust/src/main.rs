@@ -743,6 +743,9 @@ async fn handle_connect_tunnel(
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // 安装 rustls 的默认加密 provider (ring)，否则运行时会 panic
+    let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
+
     let _ = dotenvy::from_filename(".env.local");
     let _ = dotenvy::dotenv();
 

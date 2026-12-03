@@ -25,19 +25,35 @@ echo "✓ systemd: ${SD_VER}"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-SRC_BIN="${SCRIPT_DIR}/freeapi-proxy"
-if [ ! -f "${SRC_BIN}" ]; then
+# 自动检测系统架构，选择对应的预编译二进制
+ARCH="$(uname -m)"
+case "${ARCH}" in
+  x86_64|amd64) ARCH_SUFFIX="amd64" ;;
+  aarch64|arm64) ARCH_SUFFIX="arm64" ;;
+  *) ARCH_SUFFIX="" ;;
+esac
+
+# 查找顺序：架构特定版本 > 通用无后缀版本 > target/release 目录
+SRC_BIN=""
+if [ -n "${ARCH_SUFFIX}" ] && [ -f "${SCRIPT_DIR}/freeapi-proxy-${ARCH_SUFFIX}" ]; then
+  SRC_BIN="${SCRIPT_DIR}/freeapi-proxy-${ARCH_SUFFIX}"
+elif [ -f "${SCRIPT_DIR}/freeapi-proxy" ]; then
+  SRC_BIN="${SCRIPT_DIR}/freeapi-proxy"
+elif [ -n "${ARCH_SUFFIX}" ] && [ -f "${SCRIPT_DIR}/../target/release/freeapi-proxy-${ARCH_SUFFIX}" ]; then
+  SRC_BIN="${SCRIPT_DIR}/../target/release/freeapi-proxy-${ARCH_SUFFIX}"
+elif [ -f "${SCRIPT_DIR}/../target/release/freeapi-proxy" ]; then
   SRC_BIN="${SCRIPT_DIR}/../target/release/freeapi-proxy"
-fi
-if [ ! -f "${SRC_BIN}" ]; then
+elif [ -f "${SCRIPT_DIR}/../freeapi-proxy" ]; then
   SRC_BIN="${SCRIPT_DIR}/../freeapi-proxy"
 fi
-if [ ! -f "${SRC_BIN}" ]; then
-  echo "✗ 找不到 freeapi-proxy 二进制" >&2
-  echo "  请先 cargo build --release" >&2
+
+if [ -z "${SRC_BIN}" ] || [ ! -f "${SRC_BIN}" ]; then
+  echo "✗ 找不到 freeapi-proxy 二进制（架构: ${ARCH}）" >&2
+  echo "  请先 cargo build --release，或从预编译版本中选择对应架构" >&2
+  echo "  可用版本: freeapi-proxy-amd64 / freeapi-proxy-arm64" >&2
   exit 1
 fi
-echo "✓ 二进制: ${SRC_BIN}"
+echo "✓ 架构: ${ARCH}  二进制: ${SRC_BIN}"
 
 if ! id freeapi >/dev/null 2>&1; then
   NOLOGIN=/usr/sbin/nologin
